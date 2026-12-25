@@ -45,6 +45,13 @@ input[type=range]{flex:1;min-width:180px;accent-color:var(--amber)}
 .log button.hit{background:var(--amber);border-color:var(--amber);color:var(--ink)}
 .wrap{overflow-x:auto}.wrap .log{min-width:640px}
 [hidden]{display:none!important}
+/* big screen: views fill the height, readouts in one row */
+body.big main{max-width:none}
+body.big button{font-size:18px}
+body.big #left,body.big #right{height:max(320px,calc(100vh - 345px))}
+body.big .facts{grid-template-columns:repeat(4,1fr)}
+body.big .facts strong{font-size:22px}
+body.big .tasks{font-size:19px}
 </style>
 </head>
 <body>
@@ -57,6 +64,7 @@ input[type=range]{flex:1;min-width:180px;accent-color:var(--amber)}
     <button id="t-seasons" data-m="seasons">1. Seasons</button>
     <button id="t-phases" data-m="phases">2. Moon phases</button>
     <button id="t-eclipses" data-m="eclipses">3. Eclipses</button>
+    <button id="full" aria-pressed="false">Full screen</button>
   </nav>
 </header>
 
@@ -303,6 +311,19 @@ $('time').addEventListener('input',e=>{playing=false;const v=+e.target.value;if(
 
 function start(saved){Object.assign(S,saved||{});drawLog();setMode(S.mode)}
 start();
+</script>
+<script>
+// Full screen toggle. If the browser or preview frame refuses, the big layout still applies.
+(()=>{
+  const btn=document.getElementById('full'), root=document.documentElement;
+  const set=on=>{document.body.classList.toggle('big',on);btn.textContent=on?'Exit full screen':'Full screen';btn.setAttribute('aria-pressed',on)};
+  btn.addEventListener('click',async()=>{
+    const on=!document.body.classList.contains('big'); set(on);
+    try{ if(on) await root.requestFullscreen(); else if(document.fullscreenElement) await document.exitFullscreen(); }catch(e){}
+  });
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)set(false)});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')set(false)});
+})();
 </script>
 </body>
 </html>
