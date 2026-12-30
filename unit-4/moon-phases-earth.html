@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moon Phases from Earth | G7 Integrated Science</title>
+<style>
+@font-face{font-family:'Fredoka';src:url('../assets/fonts/fredoka-latin-600-normal.woff2') format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Fredoka';src:url('../assets/fonts/fredoka-latin-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'InterG7';src:url('../assets/fonts/inter-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'InterG7';src:url('../assets/fonts/inter-latin-700-normal.woff2') format('woff2');font-weight:700;font-display:swap}
+:root{--bg:#0b1024;--panel:#141b3a;--line:#3a4580;--ink:#e9ecfa;--mut:#a9b2da;--amb:#fbbf24;--ok:#34d399;--bad:#f87171;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'InterG7',system-ui,sans-serif}
+header{padding:12px 16px 4px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font:700 22px 'Fredoka',system-ui,sans-serif;margin:0;flex:1}
+button{font:inherit;color:var(--ink);background:#1d2650;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{background:#27336b}
+button.on{background:var(--amb);color:#1b1500;border-color:var(--amb);font-weight:700}
+.tabs{display:flex;gap:6px;padding:4px 16px}
+.tabs button{font:600 16px 'Fredoka',system-ui,sans-serif;padding:8px 16px}
+main{padding:8px 16px 24px;max-width:1180px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-top:10px}
+canvas{width:100%;display:block;border-radius:10px;border:1px solid var(--line);touch-action:none}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0}
+.row label{color:var(--mut);min-width:92px}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--amb)}
+.val{min-width:74px;text-align:right;font-weight:700;color:var(--amb)}
+.grid{display:grid;grid-template-columns:3fr 2fr;gap:10px}
+@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.big{font:700 20px 'Fredoka',system-ui,sans-serif;color:var(--amb)}
+.stat{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut)}
+.stat b{color:var(--ink)}
+.q{border-left:4px solid var(--amb);padding:4px 10px;background:#101733;border-radius:6px;margin:6px 0}
+.fb{min-height:48px;padding:8px 10px;border-radius:8px;background:#101733;margin-top:8px}
+.fb.ok{border:1px solid var(--ok)}.fb.no{border:1px solid var(--bad)}
+.names{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+@media(max-width:560px){.names{grid-template-columns:repeat(2,1fr)}}
+.hide{display:none}
+small{color:var(--mut)}
+body.fs header,body.fs .tabs{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Moon Phases from Earth</h1>
+  <button id="fsBtn">Full screen</button>
+</header>
+<div class="tabs">
+  <button id="tabSky" class="on">Sky from Taipei</button>
+  <button id="tabGame">Phase Game</button>
+</div>
+<main>
+
+<!-- ============ SKY ============ -->
+<section id="sky">
+  <div class="grid">
+    <div>
+      <canvas id="skyC" width="960" height="545"></canvas>
+    </div>
+    <div>
+      <div class="card">
+        <canvas id="topC" width="480" height="340" style="margin-bottom:8px"></canvas>
+        <small>Looking down from above Earth's north pole. The small tick on Earth is you in Taipei. Not to scale.</small>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="big" id="phaseName">Full Moon</div>
+    <div class="stat" id="stats"></div>
+    <div class="row"><label>Day of cycle</label><input type="range" id="day" min="0" max="29.5" step="0.1" value="14.8"><span class="val" id="dayV"></span></div>
+    <div class="row"><label>Time in Taipei</label><input type="range" id="tod" min="0" max="24" step="0.05" value="21"><span class="val" id="todV"></span></div>
+    <div class="row">
+      <button id="bSunrise">6:00 sunrise</button><button id="bNoon">12:00 noon</button><button id="bSunset">18:00 sunset</button><button id="bMid">24:00 midnight</button>
+      <button id="bPlay">Play the day</button><button id="bMonth">Play the month at sunset</button>
+    </div>
+    <div class="row" id="phaseBtns"></div>
+    <div class="q" id="skyQ"></div>
+    <small>Simplified: spring or autumn equinox sky, the Moon on the Sun's path, and the same phase all day. Real Moons rise and set a little north or south of east and west.</small>
+  </div>
+</section>
+
+<!-- ============ GAME ============ -->
+<section id="game" class="hide">
+  <div class="grid">
+    <div>
+      <canvas id="gameC" width="640" height="440"></canvas>
+    </div>
+    <div>
+      <div class="card">
+        <div class="row">
+          <button id="mPlace" class="on">Place it</button>
+          <button id="mName">Name it</button>
+          <span style="flex:1"></span>
+          <span>Score: <b id="score">0</b> / <b id="tries">0</b></span>
+          <span>Streak: <b id="streak">0</b></span>
+        </div>
+        <div class="q" id="gQ"></div>
+        <div id="viewBox">
+          <small>View from Earth (Northern Hemisphere, looking at the Moon):</small>
+          <canvas id="viewC" width="220" height="220" style="width:160px;margin:4px 0"></canvas>
+        </div>
+        <div id="nameBtns" class="names hide"></div>
+        <div class="row"><button id="bCheck">Check</button><button id="bNext">Next question</button></div>
+        <div class="fb" id="fb">Drag the Moon around its orbit.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+<script>
+(function(){
+'use strict';
+const SYN=29.53;
+const PH=[
+ {n:'New Moon',c:0,e:'The Moon is between Earth and the Sun. The lit half faces away from us, so we see almost none of it.'},
+ {n:'Waxing Crescent',c:45,e:'The Moon is a little east of the Sun in our sky. We see a thin sliver of its lit half, on the right.'},
+ {n:'First Quarter',c:90,e:'The Moon is a quarter of the way around its orbit. We see half of the lit half, so it looks like a half circle on the right.'},
+ {n:'Waxing Gibbous',c:135,e:'More than half of the lit side is turned toward us, and it is growing. The dark part is on the left.'},
+ {n:'Full Moon',c:180,e:'Earth is between the Sun and the Moon. The whole lit half faces us.'},
+ {n:'Waning Gibbous',c:225,e:'Still more than half lit, but now shrinking. The dark part is on the right.'},
+ {n:'Third Quarter',c:270,e:'Three quarters of the way around. We see a half circle, lit on the left.'},
+ {n:'Waning Crescent',c:315,e:'A thin sliver on the left, getting smaller until the next New Moon.'}
+];
+function phaseIdx(th){return Math.round((((th%360)+360)%360)/45)%8}
+function norm(a){return ((a%360)+360)%360}
+const rad=Math.PI/180;
+
+/* --------- draw a moon disc as seen from the Northern Hemisphere --------- */
+function drawMoon(ctx,x,y,r,th,darkA){
+  th=norm(th);
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='rgba(40,48,76,'+darkA+')';
+  ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
+  let t=th;
+  if(th>180){ctx.scale(-1,1);t=360-th}
+  const c=Math.cos(t*rad);
+  ctx.fillStyle='#f6f0d6';
+  ctx.beginPath();ctx.moveTo(0,-r);ctx.arc(0,0,r,-Math.PI/2,Math.PI/2,false);
+  for(let s=0;s<=Math.PI+1e-6;s+=Math.PI/40){ctx.lineTo(r*c*Math.sin(s),r*Math.cos(s))}
+  ctx.closePath();ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle='rgba(200,205,230,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+}
+
+/* =============================== SKY TAB =============================== */
+const skyC=document.getElementById('skyC'),sk=skyC.getContext('2d');
+const topC=document.getElementById('topC'),tp=topC.getContext('2d');
+const dayS=document.getElementById('day'),todS=document.getElementById('tod');
+const LAT=25*rad;
+let stars=[];(function(){let s=7;function r(){s=(s*16807)%2147483647;return s/2147483647}for(let i=0;i<150;i++)stars.push([r(),r()*0.9,r()*1.4+.4,r()])})();
+function horiz(H,dec){ // hour angle deg, declination deg -> alt, az (from north, east +)
+  H*=rad;dec*=rad;
+  const sa=Math.sin(LAT)*Math.sin(dec)+Math.cos(LAT)*Math.cos(dec)*Math.cos(H);
+  const alt=Math.asin(sa);
+  const az=Math.atan2(-Math.cos(dec)*Math.sin(H),Math.sin(dec)*Math.cos(LAT)-Math.cos(dec)*Math.sin(LAT)*Math.cos(H));
+  return {alt:alt/rad,az:norm(az/rad)};
+}
+function fmt(h){h=((h%24)+24)%24;let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh=(hh+1)%24;mm=0}return hh+':'+(mm<10?'0':'')+mm}
+const W=960,HT=545,HOR=440,TOPY=24;
+function sx(az){return (az-65)/230*W}
+function sy(alt){return HOR-alt/70*(HOR-TOPY)}
+function drawSky(){
+  const day=+dayS.value,t=+todS.value;
+  const th=360*day/SYN;
+  const Hs=15*(t-12),Hm=Hs-th;
+  const S=horiz(Hs,0),M=horiz(Hm,0);
+  const dark=Math.min(1,Math.max(0,(-S.alt+6)/18)); // 0 day .. 1 night
+  const g=sk.createLinearGradient(0,0,0,HOR);
+  function mix(a,b,k){return a.map((v,i)=>Math.round(v+(b[i]-v)*k))}
+  const top=mix([88,160,230],[6,9,28],dark),bot=mix([170,210,245],[22,30,66],dark);
+  g.addColorStop(0,'rgb('+top+')');g.addColorStop(1,'rgb('+bot+')');
+  sk.fillStyle=g;sk.fillRect(0,0,W,HOR);
+  // dusk glow
+  const gl=Math.max(0,1-Math.abs(S.alt+2)/10);
+  if(gl>0){const rg=sk.createLinearGradient(0,HOR-160,0,HOR);rg.addColorStop(0,'rgba(255,140,60,0)');rg.addColorStop(1,'rgba(255,140,60,'+(.5*gl)+')');sk.fillStyle=rg;sk.fillRect(0,HOR-160,W,160)}
+  // stars
+  for(const s of stars){const a=dark*dark*s[3];if(a<.05)continue;sk.fillStyle='rgba(255,255,255,'+a+')';sk.beginPath();sk.arc(s[0]*W,s[1]*HOR,s[2]*.8,0,7);sk.fill()}
+  // dotted paths for today
+  function path(dec,ofs,col){
+    sk.fillStyle=col;
+    for(let h=0;h<=24;h+=.25){const p=horiz(15*(h-12)-ofs,dec);if(p.alt>0){sk.beginPath();sk.arc(sx(p.az),sy(p.alt),2,0,7);sk.fill()}}
+  }
+  path(0,0,dark>.5?'rgba(255,210,90,.35)':'rgba(255,255,255,.55)');
+  path(0,th,'rgba(246,240,214,.45)');
+  // sun
+  if(S.alt>-8){
+    const x=sx(S.az),y=sy(S.alt);
+    const rg=sk.createRadialGradient(x,y,4,x,y,70);rg.addColorStop(0,'rgba(255,230,120,.9)');rg.addColorStop(1,'rgba(255,200,60,0)');
+    sk.fillStyle=rg;sk.beginPath();sk.arc(x,y,70,0,7);sk.fill();
+    sk.fillStyle='#ffd84a';sk.beginPath();sk.arc(x,y,16,0,7);sk.fill();
+  }
+  // moon
+  const mUp=M.alt>-2;
+  if(mUp){const dA=.25+.7*dark;drawMoon(sk,sx(M.az),sy(M.alt),30,th,dA);
+    sk.fillStyle='rgba(255,255,255,.85)';sk.font='14px InterG7,sans-serif';sk.textAlign='center';sk.fillText('Moon',sx(M.az),sy(M.alt)+50)}
+  // ground
+  const gg=sk.createLinearGradient(0,HOR,0,HT);gg.addColorStop(0,'#1a2a1c');gg.addColorStop(1,'#0c140d');
+  sk.fillStyle=gg;sk.fillRect(0,HOR,W,HT-HOR);
+  sk.fillStyle='rgba(0,0,0,'+(.45*dark)+')';sk.fillRect(0,HOR,W,HT-HOR);
+  sk.strokeStyle='rgba(255,255,255,.4)';sk.beginPath();sk.moveTo(0,HOR);sk.lineTo(W,HOR);sk.stroke();
+  sk.fillStyle='#fff';sk.font='700 16px InterG7,sans-serif';sk.textAlign='center';
+  [['East',90],['Southeast',135],['South',180],['Southwest',225],['West',270]].forEach(d=>sk.fillText(d[0],sx(d[1]),HOR+28));
+  sk.font='13px InterG7,sans-serif';sk.fillStyle='rgba(255,255,255,.75)';sk.textAlign='left';
+  sk.fillText('You are in Taipei, facing south. Dots show where the Sun and Moon travel across the sky today.',12,HOR+56);
+  sk.fillText('Time: '+fmt(t)+(S.alt>0?'  (Sun is up)':'  (Sun is down)'),12,HOR+78);
+  // readouts
+  const idx=phaseIdx(th),lit=(1-Math.cos(th*rad))/2;
+  document.getElementById('phaseName').textContent=PH[idx].n;
+  const transit=((12+th/15)%24),rise=transit-6,set=transit+6;
+  document.getElementById('stats').innerHTML='<span>Lit as seen from Earth: <b>'+Math.round(lit*100)+'%</b></span><span>Moonrise: <b>'+fmt(rise)+'</b></span><span>Highest: <b>'+fmt(transit)+'</b></span><span>Moonset: <b>'+fmt(set)+'</b></span><span>Right now the Moon is <b>'+(M.alt>0?'above':'below')+'</b> the horizon</span>';
+  document.getElementById('dayV').textContent='day '+day.toFixed(1);
+  document.getElementById('todV').textContent=fmt(t);
+  document.querySelectorAll('#phaseBtns button').forEach((b,i)=>b.classList.toggle('on',i===idx));
+  drawTop(th,Hs,M.alt);
+}
+function drawTop(th,Hs,mAlt){
+  const W2=480,H2=340,cx=300,cy=170,R=125;
+  tp.fillStyle='#070b1c';tp.fillRect(0,0,W2,H2);
+  // sun
+  const rg=tp.createRadialGradient(0,cy,10,0,cy,110);rg.addColorStop(0,'#ffe27a');rg.addColorStop(1,'rgba(255,200,60,0)');
+  tp.fillStyle=rg;tp.beginPath();tp.arc(0,cy,110,0,7);tp.fill();
+  tp.strokeStyle='rgba(255,220,100,.35)';tp.lineWidth=1.5;
+  for(let y=-70;y<=70;y+=35){tp.beginPath();tp.moveTo(60,cy+y);tp.lineTo(cx-40,cy+y);tp.stroke()}
+  tp.fillStyle='#ffd84a';tp.font='13px InterG7,sans-serif';tp.textAlign='left';tp.fillText('Sunlight',70,cy-85);
+  // orbit
+  tp.strokeStyle='rgba(150,160,210,.45)';tp.setLineDash([5,6]);tp.beginPath();tp.arc(cx,cy,R,0,7);tp.stroke();tp.setLineDash([]);
+  // earth
+  const er=34;
+  tp.fillStyle='#1c2f66';tp.beginPath();tp.arc(cx,cy,er,0,7);tp.fill();
+  tp.fillStyle='#3a82d6';tp.beginPath();tp.arc(cx,cy,er,Math.PI/2,Math.PI*1.5,false);tp.fill();
+  tp.strokeStyle='#8fb7ff';tp.lineWidth=1;tp.beginPath();tp.arc(cx,cy,er,0,7);tp.stroke();
+  // observer
+  const a=(180+Hs)*rad,ox=cx+er*Math.cos(a),oy=cy-er*Math.sin(a);
+  tp.strokeStyle='#fb7185';tp.lineWidth=3;tp.beginPath();tp.moveTo(ox,oy);tp.lineTo(cx+(er+11)*Math.cos(a),cy-(er+11)*Math.sin(a));tp.stroke();
+  // horizon line for observer
+  const hx=-Math.sin(a),hy=-Math.cos(a);
+  tp.strokeStyle='rgba(251,113,133,.6)';tp.lineWidth=1.5;tp.beginPath();tp.moveTo(ox-hx*30,oy-hy*30);tp.lineTo(ox+hx*30,oy+hy*30);tp.stroke();
+  tp.fillStyle='#fb7185';tp.textAlign='center';tp.fillText('You',cx+(er+30)*Math.cos(a),cy-(er+30)*Math.sin(a)+4);
+  // moon
+  const ma=(180+th)*rad,mx=cx+R*Math.cos(ma),my=cy-R*Math.sin(ma),mr=15;
+  drawTopMoon(tp,mx,my,mr);
+  // line of sight
+  tp.strokeStyle=mAlt>0?'rgba(251,191,36,.7)':'rgba(251,191,36,.18)';tp.setLineDash([3,4]);tp.lineWidth=1.5;
+  tp.beginPath();tp.moveTo(ox,oy);tp.lineTo(mx,my);tp.stroke();tp.setLineDash([]);
+  tp.fillStyle='rgba(233,236,250,.8)';tp.textAlign='left';
+  tp.fillText('Moon\'s orbit',10,H2-12);
+  tp.textAlign='right';tp.fillText(mAlt>0?'The Moon is above your horizon':'The Moon is below your horizon',W2-8,H2-12);
+}
+function drawTopMoon(c,x,y,r){ // lit half faces the Sun (left)
+  c.fillStyle='#2a3150';c.beginPath();c.arc(x,y,r,0,7);c.fill();
+  c.fillStyle='#f6f0d6';c.beginPath();c.arc(x,y,r,Math.PI/2,Math.PI*1.5,false);c.fill();
+  c.strokeStyle='rgba(200,205,230,.5)';c.lineWidth=1;c.beginPath();c.arc(x,y,r,0,7);c.stroke();
+}
+/* controls */
+const pb=document.getElementById('phaseBtns');
+PH.forEach(p=>{const b=document.createElement('button');b.textContent=p.n;b.onclick=()=>{dayS.value=Math.min(29.5,p.c/360*SYN);drawSky();setQ()};pb.appendChild(b)});
+dayS.oninput=()=>{drawSky();setQ()};todS.oninput=drawSky;
+function setT(h){todS.value=h;drawSky()}
+bSunrise.onclick=()=>setT(6);bNoon.onclick=()=>setT(12);bSunset.onclick=()=>setT(18);bMid.onclick=()=>setT(24);
+let playT=null,playM=null;
+function stopAll(){clearInterval(playT);clearInterval(playM);playT=playM=null;bPlay.textContent='Play the day';bMonth.textContent='Play the month at sunset'}
+bPlay.onclick=()=>{const was=playT;stopAll();if(was)return;bPlay.textContent='Pause';playT=setInterval(()=>{let t=+todS.value+.12;if(t>24)t=0;todS.value=t;drawSky()},40)};
+bMonth.onclick=()=>{const was=playM;stopAll();if(was)return;todS.value=18;bMonth.textContent='Pause';playM=setInterval(()=>{let d=+dayS.value+.06;if(d>29.5)d=0;dayS.value=d;drawSky();setQ()},40)};
+const SQ=[
+ 'Set the Moon to Full Moon and slide the time. When does it rise? When does it set? Which one of those is the Sun doing at the same time?',
+ 'Set First Quarter. At sunset (18:00), where is the Moon in the sky? Look at the top view to see why.',
+ 'Find a phase you can see in the afternoon sky. What do all of them have in common in the top view?',
+ 'Press "Play the month at sunset". Which way does the Moon move compared with where it was the evening before?'
+];
+function setQ(){const i=phaseIdx(360*dayS.value/SYN);document.getElementById('skyQ').innerHTML='<b>Try this:</b> '+SQ[[0,3,2,1,0,3,2,1][i]]}
+
+/* =============================== GAME TAB =============================== */
+const gC=document.getElementById('gameC'),g=gC.getContext('2d');
+const vC=document.getElementById('viewC'),v=vC.getContext('2d');
+let mode='place',theta=135,target=0,answered=false,sel=-1,score=0,tries=0,streak=0,dragging=false,showView=false;
+const GX=380,GY=220,GR=150;
+function drawGame(){
+  g.fillStyle='#070b1c';g.fillRect(0,0,640,440);
+  const rg=g.createRadialGradient(0,GY,10,0,GY,150);rg.addColorStop(0,'#ffe27a');rg.addColorStop(1,'rgba(255,200,60,0)');
+  g.fillStyle=rg;g.beginPath();g.arc(0,GY,150,0,7);g.fill();
+  g.strokeStyle='rgba(255,220,100,.35)';g.lineWidth=1.5;
+  for(let y=-90;y<=90;y+=45){g.beginPath();g.moveTo(80,GY+y);g.lineTo(GX-50,GY+y);g.stroke();g.beginPath();g.moveTo(GX-60,GY+y-4);g.lineTo(GX-50,GY+y);g.lineTo(GX-60,GY+y+4);g.stroke()}
+  g.fillStyle='#ffd84a';g.font='14px InterG7,sans-serif';g.textAlign='left';g.fillText('Sunlight',90,GY-105);
+  g.strokeStyle='rgba(150,160,210,.5)';g.setLineDash([5,6]);g.lineWidth=1.5;g.beginPath();g.arc(GX,GY,GR,0,7);g.stroke();g.setLineDash([]);
+  g.fillStyle='#1c2f66';g.beginPath();g.arc(GX,GY,38,0,7);g.fill();
+  g.fillStyle='#3a82d6';g.beginPath();g.arc(GX,GY,38,Math.PI/2,Math.PI*1.5,false);g.fill();
+  g.fillStyle='#fff';g.textAlign='center';g.fillText('Earth',GX,GY+4);
+  // ticks for orientation
+  const ma=(180+theta)*rad,mx=GX+GR*Math.cos(ma),my=GY-GR*Math.sin(ma);
+  drawTopMoon(g,mx,my,22);
+  if(mode==='place'&&!answered){g.strokeStyle='rgba(251,191,36,.9)';g.lineWidth=2;g.beginPath();g.arc(mx,my,30,0,7);g.stroke()}
+  g.fillStyle='rgba(233,236,250,.7)';g.textAlign='left';g.font='13px InterG7,sans-serif';g.fillText('Looking down from above Earth\'s north pole. Not to scale.',10,430);
+  // view
+  v.fillStyle='#0a0f26';v.fillRect(0,0,220,220);
+  if(showView)drawMoon(v,110,110,80,theta,.9);
+  else{v.fillStyle='#8c95c0';v.font='15px InterG7,sans-serif';v.textAlign='center';v.fillText('Hidden',110,115)}
+}
+function newQ(){
+  answered=false;sel=-1;document.getElementById('bCheck').classList.remove('hide');
+  const fb=document.getElementById('fb');fb.className='fb';
+  const prev=target;do{target=Math.floor(Math.random()*8)}while(target===prev);
+  if(mode==='place'){
+    document.getElementById('gQ').innerHTML='Drag the Moon to where it must be so people on Earth see a <b>'+PH[target].n+'</b>. The picture on the right stays hidden until you check.';
+    document.getElementById('nameBtns').classList.add('hide');
+    theta=[0,45,90,135,180,225,270,315][(target+3)%8]+8;showView=false;
+    fb.textContent='Drag the Moon around its orbit, then press Check.';
+  }else{
+    theta=PH[target].c+(Math.random()*30-15);showView=false;
+    document.getElementById('gQ').innerHTML='The Moon is at this spot in its orbit. What phase do people on Earth see? Think about how much of the lit half faces Earth.';
+    document.getElementById('nameBtns').classList.remove('hide');
+    fb.textContent='Pick a phase, then press Check.';
+  }
+  document.querySelectorAll('#nameBtns button').forEach(b=>b.classList.remove('on'));
+  drawGame();
+}
+const nb=document.getElementById('nameBtns');
+PH.forEach((p,i)=>{const b=document.createElement('button');b.textContent=p.n;b.onclick=()=>{if(answered)return;sel=i;nb.querySelectorAll('button').forEach((x,j)=>x.classList.toggle('on',j===i))};nb.appendChild(b)});
+function check(){
+  if(answered)return;
+  let ok,msg;
+  const placed=phaseIdx(theta);
+  if(mode==='place'){ok=placed===target;msg=ok?'Yes! ':'Not quite. Where you put it, people would see a '+PH[placed].n+'. ';}
+  else{if(sel<0){document.getElementById('fb').textContent='Pick a phase first.';return}ok=sel===target;msg=ok?'Correct! ':'Not quite. It is a '+PH[target].n+'. '}
+  const tgt=mode==='place'?target:target;
+  msg+='<b>'+PH[tgt].n+':</b> '+PH[tgt].e;
+  tries++;if(ok){score++;streak++}else streak=0;
+  answered=true;showView=true;
+  const fb=document.getElementById('fb');fb.className='fb '+(ok?'ok':'no');fb.innerHTML=msg;
+  document.getElementById('score').textContent=score;document.getElementById('tries').textContent=tries;document.getElementById('streak').textContent=streak;
+  drawGame();
+}
+function ptr(e){
+  const r=gC.getBoundingClientRect(),x=(e.clientX-r.left)*640/r.width,y=(e.clientY-r.top)*440/r.height;
+  return {x,y};
+}
+function setFromPtr(e){
+  const p=ptr(e);const phi=Math.atan2(GY-p.y,p.x-GX)/rad;theta=norm(phi-180);drawGame();
+}
+gC.addEventListener('pointerdown',e=>{if(mode==='name'||answered)return;dragging=true;gC.setPointerCapture(e.pointerId);setFromPtr(e)});
+gC.addEventListener('pointermove',e=>{if(dragging)setFromPtr(e)});
+gC.addEventListener('pointerup',()=>dragging=false);
+mPlace.onclick=()=>{mode='place';mPlace.classList.add('on');mName.classList.remove('on');newQ()};
+mName.onclick=()=>{mode='name';mName.classList.add('on');mPlace.classList.remove('on');newQ()};
+bCheck.onclick=check;bNext.onclick=newQ;
+
+/* tabs + fullscreen */
+function tab(w){const s=w==='sky';sky.classList.toggle('hide',!s);game.classList.toggle('hide',s);tabSky.classList.toggle('on',s);tabGame.classList.toggle('on',!s);stopAll();if(s)drawSky();else{newQ()}}
+tabSky.onclick=()=>tab('sky');tabGame.onclick=()=>tab('game');
+fsBtn.onclick=()=>{const d=document;if(d.fullscreenElement){d.exitFullscreen()}else{d.documentElement.requestFullscreen&&d.documentElement.requestFullscreen()}};
+document.addEventListener('fullscreenchange',()=>document.body.classList.toggle('fs',!!document.fullscreenElement));
+window.__sim={dayS,todS,drawSky,tab,get theta(){return theta},set theta(x){theta=x;drawGame()},check,newQ};
+setQ();drawSky();
+})();
+</script>
+</body>
+</html>
