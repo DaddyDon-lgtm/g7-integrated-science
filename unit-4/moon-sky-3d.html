@@ -17,6 +17,7 @@ header{padding:12px 16px 4px;display:flex;align-items:center;gap:12px}
 h1{font:700 22px 'Fredoka',system-ui,sans-serif;margin:0;flex:1}
 button{font:inherit;color:var(--ink);background:#1d2650;border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
 button:hover{background:#27336b}
+select{font:inherit;color:var(--ink);background:#1d2650;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 button.on{background:var(--amb);color:#1b1500;border-color:var(--amb);font-weight:700}
 main{padding:8px 16px 24px;max-width:1180px;margin:0 auto}
 #wrap{position:relative;width:100%;aspect-ratio:16/9;max-height:72vh;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000}
@@ -55,16 +56,19 @@ body.fs #wrap{max-height:66vh}
   </div>
   <div class="card">
     <div class="stat" id="stats"></div>
-    <div class="row"><label>Day of cycle</label><input type="range" id="day" min="0" max="29.5" step="0.1" value="7.4"><span class="val" id="dayV"></span></div>
-    <div class="row"><label>Time in Taipei</label><input type="range" id="tod" min="0" max="24" step="0.05" value="18"><span class="val" id="todV"></span></div>
+    <div class="row"><label>Moon age</label><input type="range" id="day" min="0" max="29.5" step="0.1" value="7.4"><span class="val" id="dayV"></span></div>
+    <div class="row"><label>Time of day</label><input type="range" id="tod" min="0" max="24" step="0.05" value="18"><span class="val" id="todV"></span></div>
+    <div class="row"><label>Date</label><input type="range" id="date" min="0" max="364" step="1" value="79"><span class="val" id="dateV"></span></div>
+    <div class="row"><label>Place</label><select id="loc"><option value="taipei">Taipei (25&deg;N)</option><option value="quito">Quito (on the equator)</option><option value="sydney">Sydney (34&deg;S)</option></select>
+      <button id="sMar">Mar 21</button><button id="sJun">Jun 21</button><button id="sSep">Sep 23</button><button id="sDec">Dec 21</button></div>
     <div class="row">
-      <button id="bSunrise">6:00 sunrise</button><button id="bNoon">12:00 noon</button><button id="bSunset">18:00 sunset</button><button id="bMid">24:00 midnight</button>
+      <button id="bSunrise">sunrise</button><button id="bNoon">12:00 noon</button><button id="bSunset">sunset</button><button id="bMid">24:00 midnight</button>
       <button id="bPlay">Play the day</button><button id="bMonth">Play the month at sunset</button>
     </div>
     <div class="row" id="phaseBtns"></div>
-    <div class="row"><button id="bMoon">Look at the Moon</button><button id="bSouth">Look south</button><button id="bTop">Hide top view</button></div>
+    <div class="row"><button id="bMoon">Look at the Moon</button><button id="bSouth">Reset view</button><button id="bTop">Hide top view</button></div>
     <div class="q" id="q"></div>
-    <small>Simplified: an equinox sky with the Moon on the Sun's path, and the same phase all day. The Moon and Sun are drawn bigger than real so they are easy to see. The Moon's phase here comes from sunlight shining on a real 3D ball, not a picture.</small>
+    <small>Includes Earth's tilt (seasons), the Moon's orbit tilted about 5 degrees, and the Moon moving about 12 degrees east each day. Simplified: the orbit tilt direction stays fixed (so eclipses are not modeled), and times are local solar time. The Moon and Sun are drawn bigger than real so they are easy to see. The Moon's phase here comes from sunlight shining on a real 3D ball, not a picture.</small>
   </div>
 </main>
 <script>
@@ -79,16 +83,47 @@ body.fs #wrap{max-height:66vh}
 <script>
 (function(){
 'use strict';
-const SYN=29.53,rad=Math.PI/180,LAT=25*rad;
+const SYN=29.53,rad=Math.PI/180;
 const PH=['New Moon','Waxing Crescent','First Quarter','Waxing Gibbous','Full Moon','Waning Gibbous','Third Quarter','Waning Crescent'];
-const CEN=[0,45,90,135,180,225,270,315];
+const CEN_=[0,45,90,135,180,225,270,315];
 function norm(a){return ((a%360)+360)%360}
 function phaseIdx(th){return Math.round(norm(th)/45)%8}
-function horiz(H,dec){H*=rad;dec*=rad;const sa=Math.sin(LAT)*Math.sin(dec)+Math.cos(LAT)*Math.cos(dec)*Math.cos(H);const alt=Math.asin(sa);const az=Math.atan2(-Math.cos(dec)*Math.sin(H),Math.sin(dec)*Math.cos(LAT)-Math.cos(dec)*Math.sin(LAT)*Math.cos(H));return {alt:alt/rad,az:norm(az/rad)}}
 function vec(alt,az,r){alt*=rad;az*=rad;return new THREE.Vector3(r*Math.cos(alt)*Math.sin(az),r*Math.sin(alt),-r*Math.cos(alt)*Math.cos(az))}
 function fmt(h){h=((h%24)+24)%24;let hh=Math.floor(h),mm=Math.round((h-hh)*60);if(mm===60){hh=(hh+1)%24;mm=0}return hh+':'+(mm<10?'0':'')+mm}
 const $=id=>document.getElementById(id);
-const dayS=$('day'),todS=$('tod');
+const EPS=23.44*rad,INC=5.14;
+const LOCS={taipei:{n:'Taipei',lat:25},quito:{n:'Quito',lat:0},sydney:{n:'Sydney',lat:-34}};
+let LAT=25*rad,LOCN='Taipei';
+function ecl(lam,beta){lam*=rad;beta*=rad;const x=Math.cos(beta)*Math.cos(lam),y=Math.cos(beta)*Math.sin(lam)*Math.cos(EPS)-Math.sin(beta)*Math.sin(EPS),z=Math.cos(beta)*Math.sin(lam)*Math.sin(EPS)+Math.sin(beta)*Math.cos(EPS);return {ra:Math.atan2(y,x),dec:Math.asin(z)}}
+function horiz(H,dec){H*=rad;dec*=rad;const sa=Math.sin(LAT)*Math.sin(dec)+Math.cos(LAT)*Math.cos(dec)*Math.cos(H);const alt=Math.asin(Math.max(-1,Math.min(1,sa)));const az=Math.atan2(-Math.cos(dec)*Math.sin(H),Math.sin(dec)*Math.cos(LAT)-Math.cos(dec)*Math.sin(LAT)*Math.cos(H));return {alt:alt/rad,az:norm(az/rad)}}
+function v3(alt,az){const a=alt*rad,z=az*rad;return [Math.cos(a)*Math.sin(z),Math.sin(a),-Math.cos(a)*Math.cos(z)]}
+function dot(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2]}
+function state(doy,day,t){
+  const lamS=360*(doy-79)/365.25,sun=ecl(lamS,0);
+  const age=(((day+t/24)%SYN)+SYN)%SYN,th=360*age/SYN;
+  const lamM=lamS+th,mn=ecl(lamM,INC*Math.sin(lamM*rad));
+  const Hs=15*(t-12),Hm=Hs+(sun.ra-mn.ra)/rad;
+  const S=horiz(Hs,sun.dec/rad),M=horiz(Hm,mn.dec/rad);
+  const sv=v3(S.alt,S.az),mv=v3(M.alt,M.az);
+  const c=Math.max(-1,Math.min(1,dot(sv,mv))),psi=Math.acos(c)/rad;
+  let r=[-mv[2],0,mv[0]];const rl=Math.hypot(r[0],r[2])||1;r=[r[0]/rl,0,r[2]/rl];
+  const my=mv[1];let u=[-my*mv[0],1-my*my,-my*mv[2]];const ul=Math.hypot(u[0],u[1],u[2])||1;u=u.map(x=>x/ul);
+  const sp=[sv[0]-c*mv[0],sv[1]-c*mv[1],sv[2]-c*mv[2]];
+  return {S,M,th,age,psi,rot:Math.atan2(-dot(sp,u),dot(sp,r)),Hs,sv,mv};
+}
+function crossings(f){let rise=null,set=null,mx=-99,mt=0,prev=f(0);for(let t=.02;t<=24.0001;t+=.02){const a=f(t);if(prev<=0&&a>0&&rise===null)rise=t;if(prev>0&&a<=0&&set===null)set=t;if(a>mx){mx=a;mt=t}prev=a}return {rise,set,mt}}
+function dateLabel(doy){return new Date(2027,0,1+doy).toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+function drawMoonLit(ctx,x,y,r,psi,rot,darkA){
+  ctx.save();ctx.translate(x,y);ctx.rotate(rot);
+  ctx.fillStyle='rgba(40,48,76,'+darkA+')';ctx.beginPath();ctx.arc(0,0,r,0,7);ctx.fill();
+  const c=Math.cos(psi*rad);ctx.fillStyle='#f6f0d6';ctx.beginPath();ctx.moveTo(0,-r);ctx.arc(0,0,r,-Math.PI/2,Math.PI/2,false);
+  for(let s=0;s<=Math.PI+1e-6;s+=Math.PI/40){ctx.lineTo(r*c*Math.sin(s),r*Math.cos(s))}
+  ctx.closePath();ctx.fill();ctx.restore();
+  ctx.strokeStyle='rgba(200,205,230,.35)';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+}
+const fmtT=t=>t===null?'not today':fmt(t);
+
+const dayS=$('day'),todS=$('tod'),dateS=$('date'),locS=$('loc');
 
 /* ---------- three.js scene ---------- */
 const cv=$('gl');
@@ -110,6 +145,7 @@ const sg=new THREE.BufferGeometry();{const n=900,p=new Float32Array(n*3);let s=1
 const starMat=new THREE.PointsMaterial({color:0xffffff,size:2.2,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false});
 const stars=new THREE.Points(sg,starMat);stars.renderOrder=-9;scene.add(stars);
 
+const towerMeshes=[];
 // ground + skyline
 const ground=new THREE.Mesh(new THREE.CircleGeometry(1500,64),new THREE.MeshLambertMaterial({color:0x2c3d2a}));ground.rotation.x=-Math.PI/2;scene.add(ground);
 const hemi=new THREE.HemisphereLight(0xcfe3ff,0x223022,1);scene.add(hemi);
@@ -118,8 +154,8 @@ const hemi=new THREE.HemisphereLight(0xcfe3ff,0x223022,1);scene.add(hemi);
   const bm=new THREE.MeshLambertMaterial({color:0x56607a});
   for(let i=0;i<120;i++){const a=r()*6.2832,d=210+r()*40,h=3+r()*9,w=6+r()*10;const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),bm);m.position.set(Math.sin(a)*d,h/2,-Math.cos(a)*d);m.rotation.y=r();scene.add(m)}
   const tm=new THREE.MeshLambertMaterial({color:0x7c8cae});
-  let y=0;for(let i=0;i<8;i++){const w=12-i*1.0,h=8;const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),tm);m.position.set(30,y+h/2,200);scene.add(m);y+=h}
-  const sp=new THREE.Mesh(new THREE.CylinderGeometry(.4,1.2,22,8),tm);sp.position.set(30,y+11,200);scene.add(sp);
+  let y=0;for(let i=0;i<8;i++){const w=12-i*1.0,h=8;const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,w),tm);m.position.set(30,y+h/2,200);scene.add(m);towerMeshes.push(m);y+=h}
+  const sp=new THREE.Mesh(new THREE.CylinderGeometry(.4,1.2,22,8),tm);sp.position.set(30,y+11,200);scene.add(sp);towerMeshes.push(sp);
 }
 function label(t,az,col){const c=document.createElement('canvas');c.width=128;c.height=64;const x=c.getContext('2d');x.font='700 44px sans-serif';x.fillStyle=col||'#fff';x.textAlign='center';x.fillText(t,64,48);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));const p=vec(4,az,280);sp.position.copy(p);sp.scale.set(40,20,1);sp.renderOrder=5;scene.add(sp)}
 label('N',0,'#9fb4ff');label('E',90);label('S',180);label('W',270);label('NE',45,'#aab');label('SE',135,'#aab');label('SW',225,'#aab');label('NW',315,'#aab');
@@ -142,10 +178,9 @@ const moonMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,
 const moon=new THREE.Mesh(new THREE.SphereGeometry(5,48,32),moonMat);moon.renderOrder=2;scene.add(moon);
 
 // day paths
-function pathPoints(th,col){const p=[];for(let h=0;h<=24;h+=.2){const q=horiz(15*(h-12)-th,0);if(q.alt>0){const v=vec(q.alt,q.az,300);p.push(v.x,v.y,v.z)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));return new THREE.Points(g,new THREE.PointsMaterial({color:col,size:3,sizeAttenuation:false,transparent:true,opacity:.6,depthWrite:false}))}
-const sunPath=pathPoints(0,0xffd84a);scene.add(sunPath);
-let moonPath=null;
-
+function pathPoints(fn,col){const p=[];for(let h=0;h<=24;h+=.2){const q=fn(h);if(q.alt>0){const v=vec(q.alt,q.az,300);p.push(v.x,v.y,v.z)}}const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));return new THREE.Points(g,new THREE.PointsMaterial({color:col,size:3,sizeAttenuation:false,transparent:true,opacity:.6,depthWrite:false}))}
+let sunPath=null,moonPath=null,pathKey='';
+let tower=[];
 /* ---------- camera look ---------- */
 let yaw=180,pitch=18,tYaw=null,tPitch=null;
 function applyCam(){const a=yaw*rad,p=pitch*rad;const d=new THREE.Vector3(Math.cos(p)*Math.sin(a),Math.sin(p),-Math.cos(p)*Math.cos(a));camera.lookAt(camera.position.clone().add(d))}
@@ -162,14 +197,14 @@ window.addEventListener('resize',resize);
 /* ---------- update from sliders ---------- */
 let cur={};
 function mix(a,b,k){return new THREE.Color(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k)}
-let lastDay=-1;
+let sunRS={},moonRS={};
 function update(){
-  const day=+dayS.value,t=+todS.value,th=360*day/SYN,Hs=15*(t-12),Hm=Hs-th;
-  const S=horiz(Hs,0),M=horiz(Hm,0);
+  const day=+dayS.value,t=+todS.value,doy=+dateS.value;
+  const ST=state(doy,day,t),S=ST.S,M=ST.M,th=ST.th;
   const dark=Math.min(1,Math.max(0,(-S.alt+6)/18));
   const sv=vec(S.alt,S.az,400),mv=vec(M.alt,M.az,100);
   sunMesh.position.copy(sv);glow.position.copy(sv);sunMesh.visible=glow.visible=S.alt>-6;
-  moon.position.copy(mv);moon.visible=true;
+  moon.position.copy(mv);
   moonMat.uniforms.L.value.copy(vec(S.alt,S.az,1)).normalize();
   moonMat.uniforms.dark.value=dark;
   domeMat.uniforms.top.value.copy(mix([.34,.62,.9],[.02,.035,.11],dark));
@@ -178,15 +213,20 @@ function update(){
   domeMat.uniforms.glowA.value=Math.max(0,1-Math.abs(S.alt+1)/14)*1.1+(S.alt>0?.15*(1-dark):0);
   starMat.opacity=dark*dark;
   hemi.intensity=.12+.9*(1-dark);ground.material.color.setHex(0x2c3d2a).multiplyScalar(.35+.65*(1-dark));
-  if(Math.abs(day-lastDay)>1e-6){if(moonPath){scene.remove(moonPath);moonPath.geometry.dispose()}moonPath=pathPoints(th,0xf6f0d6);scene.add(moonPath);lastDay=day}
-  cur={S,M,th,Hs,t};
-  const idx=phaseIdx(th),lit=(1-Math.cos(th*rad))/2,transit=((12+th/15)%24);
+  const key=[day,doy,LOCN].join('|');
+  if(key!==pathKey){pathKey=key;[sunPath,moonPath].forEach(p=>{if(p){scene.remove(p);p.geometry.dispose()}});
+    sunPath=pathPoints(h=>state(doy,day,h).S,0xffd84a);moonPath=pathPoints(h=>state(doy,day,h).M,0xf6f0d6);scene.add(sunPath);scene.add(moonPath);
+    sunRS=crossings(h=>state(doy,day,h).S.alt);moonRS=crossings(h=>state(doy,day,h).M.alt)}
+  towerMeshes.forEach(m=>m.visible=(LOCN==='Taipei'));
+  cur={S,M,th,Hs:ST.Hs,t};
+  const idx=phaseIdx(th),lit=(1-Math.cos(ST.psi*rad))/2;
   $('phaseName').textContent=PH[idx];
-  $('clock').textContent='Taipei time '+fmt(t)+(S.alt>0?', Sun is up':', Sun is down');
-  $('stats').innerHTML='<span>Lit as seen from Earth: <b>'+Math.round(lit*100)+'%</b></span><span>Moonrise: <b>'+fmt(transit-6)+'</b></span><span>Highest: <b>'+fmt(transit)+'</b></span><span>Moonset: <b>'+fmt(transit+6)+'</b></span><span>Moon is <b>'+(M.alt>0?'above':'below')+'</b> the horizon</span>';
-  $('dayV').textContent='day '+dayS.value;$('todV').textContent=fmt(t);
+  $('clock').textContent=LOCN+' solar time '+fmt(t)+', '+dateLabel(doy)+(S.alt>0?', Sun is up':', Sun is down');
+  $('stats').innerHTML='<span>Lit as seen from Earth: <b>'+Math.round(lit*100)+'%</b></span><span>Sunrise: <b>'+fmtT(sunRS.rise)+'</b></span><span>Sunset: <b>'+fmtT(sunRS.set)+'</b></span><span>Moonrise: <b>'+fmtT(moonRS.rise)+'</b></span><span>Moon highest: <b>'+fmt(moonRS.mt)+'</b></span><span>Moonset: <b>'+fmtT(moonRS.set)+'</b></span><span>Moon is <b>'+(M.alt>0?'above':'below')+'</b> the horizon</span>';
+  $('dayV').textContent=ST.age.toFixed(1)+' days';$('todV').textContent=fmt(t);$('dateV').textContent=dateLabel(doy);
+  $('bSunrise').textContent=fmtT(sunRS.rise)+' sunrise';$('bSunset').textContent=fmtT(sunRS.set)+' sunset';
   document.querySelectorAll('#phaseBtns button').forEach((b,i)=>b.classList.toggle('on',i===idx));
-  drawTop(th,Hs,M.alt);
+  drawTop(th,ST.Hs,M.alt);
 }
 
 /* ---------- top view inset ---------- */
@@ -211,19 +251,22 @@ function drawTop(th,Hs,mAlt){
 }
 
 /* ---------- controls ---------- */
-const pb=$('phaseBtns');PH.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{dayS.value=Math.min(29.5,CEN[i]/360*SYN);update();setQ()};pb.appendChild(b)});
-dayS.oninput=()=>{update();setQ()};todS.oninput=update;
-function setT(h){todS.value=h;update()}
-$('bSunrise').onclick=()=>setT(6);$('bNoon').onclick=()=>setT(12);$('bSunset').onclick=()=>setT(18);$('bMid').onclick=()=>setT(24);
+function setPhase(c){const t=+todS.value;let d=c/360*SYN-t/24;d=((d%SYN)+SYN)%SYN;dayS.value=Math.min(29.5,d).toFixed(1)}
+const pb=$('phaseBtns');PH.forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{setPhase(CEN_[i]);update();setQ()};pb.appendChild(b)});
+dayS.oninput=()=>{update();setQ()};todS.oninput=update;dateS.oninput=update;
+locS.onchange=()=>{const L=LOCS[locS.value];LAT=L.lat*rad;LOCN=L.n;pathKey='';tYaw=L.lat>=0?180:0;tPitch=18;update()};
+function setT(h){if(h===null)return;todS.value=h;update()}
+$('bSunrise').onclick=()=>setT(sunRS.rise);$('bNoon').onclick=()=>setT(12);$('bSunset').onclick=()=>setT(sunRS.set);$('bMid').onclick=()=>setT(24);
+$('sMar').onclick=()=>{dateS.value=79;update()};$('sJun').onclick=()=>{dateS.value=171;update()};$('sSep').onclick=()=>{dateS.value=265;update()};$('sDec').onclick=()=>{dateS.value=354;update()};
 let playT=null,playM=null;
 function stopAll(){clearInterval(playT);clearInterval(playM);playT=playM=null;$('bPlay').textContent='Play the day';$('bMonth').textContent='Play the month at sunset'}
 $('bPlay').onclick=()=>{const was=playT;stopAll();if(was)return;$('bPlay').textContent='Pause';playT=setInterval(()=>{let t=+todS.value+.1;if(t>24)t=0;todS.value=t;update()},40)};
-$('bMonth').onclick=()=>{const was=playM;stopAll();if(was)return;todS.value=18;$('bMonth').textContent='Pause';playM=setInterval(()=>{let d=+dayS.value+.06;if(d>29.5)d=0;dayS.value=d.toFixed(2);update();setQ()},40)};
+$('bMonth').onclick=()=>{const was=playM;stopAll();if(was)return;todS.value=sunRS.set!==null?sunRS.set:18;$('bMonth').textContent='Pause';playM=setInterval(()=>{let d=+dayS.value+.06;if(d>29.5)d=0;dayS.value=d.toFixed(2);update();setQ()},40)};
 $('bMoon').onclick=()=>{if(cur.M){tYaw=cur.M.az;tPitch=Math.max(-5,cur.M.alt)}};
-$('bSouth').onclick=()=>{tYaw=180;tPitch=18};
+$('bSouth').onclick=()=>{tYaw=LAT>=0?180:0;tPitch=18};
 $('bTop').onclick=()=>{const h=$('hud2').classList.toggle('hide');$('bTop').textContent=h?'Show top view':'Hide top view'};
-const QS=['Set the Full Moon and press 6:00 sunrise, then 18:00 sunset. Where is the Moon compared with the Sun at each time?','Set First Quarter and press 18:00 sunset, then "Look at the Moon". Which side is lit? Which way is the Sun?','Press "Play the month at sunset". Which way does the Moon shift each evening, and how does its shape change?','Find a phase you can see in the daytime. Use the top view to explain why it is not visible at midnight.'];
-function setQ(){const i=phaseIdx(360*dayS.value/SYN);$('q').innerHTML='<b>Try this:</b> '+QS[[0,2,1,2,0,3,1,3][i]]}
+const QS=['Set the Full Moon and press sunrise, then sunset. Where is the Moon compared with the Sun at each time?','Set First Quarter and press sunset, then "Look at the Moon". Which side is lit? Which way is the Sun?','Press "Play the month at sunset". Which way does the Moon shift each evening, and how does its shape change?','Find a phase you can see in the daytime. Use the top view to explain why it is not visible at midnight.','Compare Jun 21 and Dec 21. Where does the Sun rise and how high does it climb at noon?','Switch the place to Sydney. Which way does the lit side tilt compared with Taipei?','Does the Moon always rise exactly in the east? Try different dates and watch the dotted path.','Compare moonrise on two nights in a row. About how much later is it, and why?'];
+function setQ(){const i=phaseIdx(360*(((+dayS.value+ +todS.value/24)%SYN)/SYN));$('q').innerHTML='<b>Try this:</b> '+QS[[0,2,1,3,4,5,6,7][i]]}
 $('fsBtn').onclick=()=>{const d=document;if(d.fullscreenElement)d.exitFullscreen();else if(d.documentElement.requestFullscreen)d.documentElement.requestFullscreen()};
 document.addEventListener('fullscreenchange',()=>{document.body.classList.toggle('fs',!!document.fullscreenElement);setTimeout(resize,100)});
 
@@ -231,7 +274,7 @@ function loop(){
   if(tYaw!==null){let d=((tYaw-yaw+540)%360)-180;yaw=norm(yaw+d*.12);pitch+=(tPitch-pitch)*.12;if(Math.abs(d)<.2&&Math.abs(tPitch-pitch)<.2)tYaw=null}
   applyCam();renderer.render(scene,camera);requestAnimationFrame(loop)
 }
-window.__sim={dayS,todS,update,setLook(y,p){yaw=y;pitch=p},setFov(f){camera.fov=f;camera.updateProjectionMatrix()},resize};
+window.__sim={dayS,todS,dateS,locS,update,setLook(y,p){yaw=y;pitch=p},setFov(f){camera.fov=f;camera.updateProjectionMatrix()},resize};
 resize();setQ();update();loop();
 })();
 </script>
